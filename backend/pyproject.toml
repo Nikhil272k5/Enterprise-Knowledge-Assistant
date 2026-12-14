@@ -1,0 +1,42 @@
+[project]
+name = "enterprise-knowledge-assistant"
+version = "1.0.0"
+description = "Multi-tenant, permission-aware RAG API"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv", "app/db/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["B008", "S101", "S311"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S608"]
+"scripts/**" = ["S105", "S106"]
+"app/demo/**" = ["E501"]
+"app/prompts/**" = ["E501"]
+"app/core/input_safety.py" = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+  "postgres: requires a Docker daemon (Testcontainers) with a pgvector-enabled PostgreSQL image",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/db/migrations/*"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+

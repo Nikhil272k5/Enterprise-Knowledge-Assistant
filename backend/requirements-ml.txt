@@ -1,0 +1,3 @@
+# Optional local ML models (embeddings + cross-encoder reranker). Large downloads.
+-r requirements.txt
+sentence-transformers>=3.0.0

@@ -1,0 +1,9 @@
+{
+  "recall_at_3": 1.0,
+  "mrr": 1.0,
+  "faithfulness": 1.0,
+  "answer_correctness": 0.9667,
+  "citation_correctness": 1.0,
+  "refusal_correctness": 1.0,
+  "permission_leak_pass_rate": 1.0
+}

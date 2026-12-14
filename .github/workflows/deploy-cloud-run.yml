@@ -1,0 +1,85 @@
+name: Deploy to Cloud Run
+
+# Manual, gated deployment. Authentication uses Workload Identity Federation (short-lived OIDC
+# credentials) - no service-account JSON key is stored in GitHub. See docs/deployment.md.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to confirm'
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  # Non-secret identifiers, configured as repository *variables* (Settings > Variables).
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
+  BACKEND_SERVICE: eka-backend
+  FRONTEND_SERVICE: eka-frontend
+
+jobs:
+  deploy:
+    if: ${{ github.event.inputs.confirm == 'deploy' }}
+    runs-on: ubuntu-latest
+    environment: production        # add required reviewers on this environment
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push images
+        run: |
+          BACKEND_IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/backend:${GITHUB_SHA}"
+          FRONTEND_IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/frontend:${GITHUB_SHA}"
+          docker build -t "$BACKEND_IMAGE" backend
+          docker build -t "$FRONTEND_IMAGE" frontend
+          docker push "$BACKEND_IMAGE"
+          docker push "$FRONTEND_IMAGE"
+          echo "BACKEND_IMAGE=$BACKEND_IMAGE" >> "$GITHUB_ENV"
+          echo "FRONTEND_IMAGE=$FRONTEND_IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy backend
+        # All secrets come from Secret Manager (referenced by name), never from GitHub or the image.
+        # The API is reachable publicly but every route except /health, /ready, /auth/* needs a valid JWT;
+        # put both services behind one HTTPS load balancer (/api/* -> backend) as described in docs/deployment.md.
+        run: |
+          gcloud run deploy "$BACKEND_SERVICE" \
+            --image "$BACKEND_IMAGE" --region "$REGION" \
+            --port 8000 --min-instances 1 --max-instances 5 \
+            --cpu 1 --memory 1Gi --timeout 120 \
+            --allow-unauthenticated \
+            --service-account "${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}" \
+            --set-env-vars "APP_ENV=production,ALLOW_PUBLIC_REGISTRATION=false,RUN_MIGRATIONS=false" \
+            --set-secrets "DATABASE_URL=eka-database-url:latest,MIGRATION_DATABASE_URL=eka-migration-database-url:latest,REDIS_URL=eka-redis-url:latest,JWT_SECRET_KEY=eka-jwt-secret:latest" \
+            --add-cloudsql-instances "${{ vars.GCP_CLOUDSQL_INSTANCE }}"
+
+      - name: Run migrations (one-off job, owner role)
+        run: |
+          gcloud run jobs deploy eka-migrate \
+            --image "$BACKEND_IMAGE" --region "$REGION" \
+            --service-account "${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}" \
+            --set-secrets "DATABASE_URL=eka-migration-database-url:latest,MIGRATION_DATABASE_URL=eka-migration-database-url:latest" \
+            --add-cloudsql-instances "${{ vars.GCP_CLOUDSQL_INSTANCE }}" \
+            --command alembic --args upgrade,head
+          gcloud run jobs execute eka-migrate --region "$REGION" --wait
+
+      - name: Deploy frontend
+        run: |
+          gcloud run deploy "$FRONTEND_SERVICE" \
+            --image "$FRONTEND_IMAGE" --region "$REGION" \
+            --port 8080 --min-instances 0 --max-instances 3 \
+            --allow-unauthenticated

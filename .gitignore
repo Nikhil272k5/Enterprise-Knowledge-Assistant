@@ -1,0 +1,34 @@
+# secrets / local config - never commit
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+backend/storage/
+backend/tests/.storage/
+backend/reports/
+
+# node
+node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
+# editors / os
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

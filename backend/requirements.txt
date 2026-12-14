@@ -1,0 +1,17 @@
+# Runtime dependencies (pinned to the versions the test-suite was run against)
+fastapi==0.168.0
+uvicorn==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+SQLAlchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.10
+pgvector==0.5.1
+redis==8.2.0
+argon2-cffi==25.1.0
+PyJWT==2.15.1
+python-multipart==0.0.34
+httpx==0.29.0
+pymupdf==2.2
+python-docx==1.2.0
+numpy==2.5.5
